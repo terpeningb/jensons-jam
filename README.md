@@ -43,7 +43,7 @@ once the boys have played, do not move the game to a different address.
 Replace `index.html`, then bump the version in `sw.js`:
 
 ```js
-var CACHE = "jensonsjam-v2";   // was v1
+var CACHE = "jensonsjam-v3";   // was v2
 ```
 
 Without that bump the iPads keep playing the copy they already have.

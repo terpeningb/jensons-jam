@@ -70,6 +70,7 @@ var QUARTER_LEN=90, SHOT_CLOCK=24;
 
 /* ---------- league data ---------- */
 var LEAGUE="THE JAM CIRCUIT";
+var BUILD=3;
 function P(name,n,spd,thr,dnk,def,sig,build){return {name:name,num:n,spd:spd,thr:thr,dnk:dnk,def:def,sig:sig,build:build};}
 var TEAMS=[
  {id:'kodiaks',city:'COPPER RIDGE',name:'KODIAKS',ab:'CRK',c1:'#b86a22',c2:'#f3e6c9',trim:'#6d3a0e',
@@ -104,9 +105,9 @@ var TERP={id:'terpening',city:'TEAM',name:'TERPENING',ab:'TRP',c1:'#2a1b4d',c2:'
            P('BENIAH',3,5,5,5,5,'THE BENIAH BOOM','med')]};
 function teamById(id){ if(id===TERP.id) return TERP; for(var i=0;i<TEAMS.length;i++) if(TEAMS[i].id===id) return TEAMS[i]; return TEAMS[0]; }
 
-var DIFFS=[{id:'rookie',name:'ROOKIE',acc:0.64,spd:0.95,react:0.34,steal:0.30,defSpd:0.84,cushion:84,lead:0.0,desc:'They give you room'},
-           {id:'pro',name:'PRO',acc:0.96,spd:1.00,react:0.70,steal:0.85,defSpd:0.95,cushion:58,lead:0.10,desc:'A real game'},
-           {id:'allstar',name:'ALL-STAR',acc:1.16,spd:1.05,react:1.00,steal:1.25,defSpd:1.03,cushion:44,lead:0.18,desc:'Good luck'}];
+var DIFFS=[{id:'rookie',name:'ROOKIE',acc:0.45,spd:0.92,react:0.22,steal:0.10,defSpd:0.72,cushion:124,lead:0.0,userAcc:1.30,easyCharge:true,autoSwitch:true,desc:'They back way off'},
+           {id:'pro',name:'PRO',acc:0.96,spd:1.00,react:0.70,steal:0.85,defSpd:0.95,cushion:58,lead:0.10,userAcc:1.00,desc:'A real game'},
+           {id:'allstar',name:'ALL-STAR',acc:1.16,spd:1.05,react:1.00,steal:1.25,defSpd:1.03,cushion:44,lead:0.18,userAcc:0.95,desc:'Good luck'}];
 
 /* ---------- save ---------- */
 var SKEY='jensonsjam.v1';
@@ -644,9 +645,12 @@ function makeChance(p,chargeQ,contested){
   var base = d<190?0.62 : (d<THREE_R?0.46:0.42);
   var stat = 0.80 + (d<200?p.dnk:p.thr)*0.075;
   var ch = chargeQ>=0.86?1.16 : (chargeQ>=0.55?1.0:0.72);
+  var you = (p.side===M.userSide);
+  if(you && M.diff.easyCharge) ch=1.16;              // Rookie: no timing penalty
   var con = contested<70?0.58 : (contested<130?0.86:1.0);
+  if(you && M.diff.easyCharge) con=Math.max(con,0.82);
   var m=aiMul(p.side);
-  var ai = (p.side===M.userSide)?1:m.acc;
+  var ai = you?(M.diff.userAcc||1):m.acc;
   return clamp(base*stat*ch*con*ai*catchupAcc(p.side), 0.05, 0.97);
 }
 function nearestOppDist(p){
@@ -851,7 +855,7 @@ function trySteal(p){
   if(dist2(p.x,p.y,h.x,h.y)>(you?92:62)) return false;
   var m=aiMul(p.side);
   var ch=0.16+p.def_*0.055-h.spd*0.016;
-  ch*= you?1.55:m.steal;
+  ch*= you?(1.55*(M.diff.easyCharge?1.35:1)):m.steal;
   if(h.onFire) ch*=0.5;
   if(Math.random()<ch){ SFX.steal(); callout('PICKED CLEAN!','','#ffe215'); giveBall(p); return true; }
   p.stun=you?0.16:0.48; return false;
@@ -894,6 +898,14 @@ function userControl(dt){
   p.moveVec={x:v.x,y:v.y};
   p.wantTurbo=held('turbo');
 
+  if(!onOffense && M.diff.autoSwitch && M.switchCool<=0 && !held('shoot')){
+    var mates=teamPlayers(M.userSide), ref=b.owner||b;
+    var other=(mates[0]===p)?mates[1]:mates[0];
+    if(other && dist2(other.x,other.y,ref.x,ref.y) < dist2(p.x,p.y,ref.x,ref.y)-110){
+      M.controlled=other; M.switchCool=0.8; p=other; p.isUser=true;
+      p.moveVec={x:v.x,y:v.y}; p.wantTurbo=held('turbo');
+    }
+  }
   if(b.owner===p){
     // charging a shot
     if(held('shoot')){
@@ -1356,6 +1368,7 @@ function scrTitle(dt){
   txt(line,W/2,428,12,SAVE.unlocked?'#ffd23f':'#6a6a7a');
   txt('GAMES PLAYED: '+SAVE.played,W/2,448,10,'#4a4a5a');
   txt('JENSON  •  JONES  •  BENIAH',W/2,500,12,'#8c6bff');
+  txt('BUILD '+BUILD,W-12,H-10,9,'#3a3a4a','right');
 }
 function scrHelp(dt){
   bgGrid(APP.t);
