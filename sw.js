@@ -1,6 +1,6 @@
 /* Keeps Jenson's Jam playable with no internet.
    Bump CACHE whenever the game changes so the iPads pick it up. */
-var CACHE = "jensonsjam-v1";
+var CACHE = "jensonsjam-v2";
 var FILES = ["./", "./index.html", "./manifest.webmanifest",
              "./icon-192.png", "./icon-512.png", "./icon-maskable.png", "./apple-touch-icon.png"];
 

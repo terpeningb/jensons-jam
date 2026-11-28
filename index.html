@@ -104,9 +104,9 @@ var TERP={id:'terpening',city:'TEAM',name:'TERPENING',ab:'TRP',c1:'#2a1b4d',c2:'
            P('BENIAH',3,5,5,5,5,'THE BENIAH BOOM','med')]};
 function teamById(id){ if(id===TERP.id) return TERP; for(var i=0;i<TEAMS.length;i++) if(TEAMS[i].id===id) return TEAMS[i]; return TEAMS[0]; }
 
-var DIFFS=[{id:'rookie',name:'ROOKIE',acc:0.70,spd:0.90,react:0.45,steal:0.5,desc:'For the youngest'},
-           {id:'pro',name:'PRO',acc:1.00,spd:1.00,react:0.75,steal:0.9,desc:'A real game'},
-           {id:'allstar',name:'ALL-STAR',acc:1.18,spd:1.06,react:1.0,steal:1.25,desc:'Good luck'}];
+var DIFFS=[{id:'rookie',name:'ROOKIE',acc:0.64,spd:0.95,react:0.34,steal:0.30,defSpd:0.84,cushion:84,lead:0.0,desc:'They give you room'},
+           {id:'pro',name:'PRO',acc:0.96,spd:1.00,react:0.70,steal:0.85,defSpd:0.95,cushion:58,lead:0.10,desc:'A real game'},
+           {id:'allstar',name:'ALL-STAR',acc:1.16,spd:1.05,react:1.00,steal:1.25,defSpd:1.03,cushion:44,lead:0.18,desc:'Good luck'}];
 
 /* ---------- save ---------- */
 var SKEY='jensonsjam.v1';
@@ -613,14 +613,23 @@ function catchupSpd(side){
 }
 function aiMul(side){
   // CPU side gets difficulty multipliers; family-team boost makes CPU tougher
-  if(side===M.userSide) return {acc:1,spd:1,react:1,steal:1};
-  var f=M.famBoost?{acc:1.25,spd:1.06,react:1.25,steal:1.2}:{acc:1,spd:1,react:1,steal:1};
-  return {acc:M.diff.acc*f.acc, spd:M.diff.spd*f.spd, react:M.diff.react*f.react, steal:M.diff.steal*f.steal};
+  if(side===M.userSide) return {acc:1,spd:1,react:1,steal:1,defSpd:1,cushion:54,lead:0.12};
+  var f=M.famBoost?{acc:1.25,spd:1.06,react:1.25,steal:1.2,cush:0.8,dsp:1.05}:{acc:1,spd:1,react:1,steal:1,cush:1,dsp:1};
+  return {acc:M.diff.acc*f.acc, spd:M.diff.spd*f.spd, react:M.diff.react*f.react, steal:M.diff.steal*f.steal,
+          defSpd:(M.diff.defSpd||1)*f.dsp, cushion:(M.diff.cushion||54)*f.cush, lead:(M.diff.lead||0.12)};
 }
 function maxSpeed(p){
   var m=aiMul(p.side);
-  var base=286+p.spd*26;
+  var h=M.ball.owner;
+  var defending = h && h.side!==p.side;
+  // speed wins on offense; defense is what keeps you in front of someone
+  var statSpd = defending ? (p.spd*0.45 + p.def_*0.55) : p.spd;
+  var base=286+statSpd*26;
   base*= (p.side===M.userSide?1:m.spd) * catchupSpd(p.side);
+  if(defending){
+    if(p.side===M.userSide) base*=1.03;      // help the kid stay in front
+    else base*=m.defSpd;                      // CPU eases off on lower difficulties
+  }
   if(p.onFire) base*=1.10;
   return base;
 }
@@ -675,7 +684,7 @@ function completeDunk(p){
   var gi=(side===0?1:0);
   var hx=hoopX(side);
   var contest=nearestOppDist(p);
-  if(!p.onFire && contest<46 && Math.random()<0.30){
+  if(!p.onFire && contest<46 && Math.random()<Math.max(0.14,0.30-(p.dnk-3)*0.055)){
     SFX.block(); M.camShake=Math.max(M.camShake,7);
     callout('STUFFED AT THE RIM!','','#9fd2ff');
     p.streak=0;
@@ -835,25 +844,27 @@ function looseBall(x,y,z,vx,vy,vz){
 function chargeQuality(c){ return clamp(1-Math.abs(c-0.55)/0.55,0,1); }
 function trySteal(p){
   var b=M.ball; if(p.cool>0||p.stun>0) return false;
-  p.cool=1.05;
+  var you=(p.side===M.userSide);
+  p.cool=you?0.7:1.05;
   var h=b.owner;
   if(!h||h.side===p.side) return false;
-  if(dist2(p.x,p.y,h.x,h.y)>62) return false;
+  if(dist2(p.x,p.y,h.x,h.y)>(you?92:62)) return false;
   var m=aiMul(p.side);
   var ch=0.16+p.def_*0.055-h.spd*0.016;
-  ch*= (p.side===M.userSide?1:m.steal);
+  ch*= you?1.55:m.steal;
   if(h.onFire) ch*=0.5;
   if(Math.random()<ch){ SFX.steal(); callout('PICKED CLEAN!','','#ffe215'); giveBall(p); return true; }
-  p.stun=0.48; return false;
+  p.stun=you?0.16:0.48; return false;
 }
 function tryBlock(p){
   var b=M.ball;
-  if(b.state!=='shot'||b.t>0.34||!b.shooter) return false;
-  if(dist2(p.x,p.y,b.shooter.x,b.shooter.y)>120) return false;
+  var you=(p.side===M.userSide);
+  if(b.state!=='shot'||b.t>(you?0.52:0.34)||!b.shooter) return false;
+  if(dist2(p.x,p.y,b.shooter.x,b.shooter.y)>(you?160:120)) return false;
   if(p.cool>0) return false;
   p.cool=0.5; p.state='jump'; p.vz=625; p.z=Math.max(p.z,1);
   var m=aiMul(p.side);
-  var ch=(0.20+p.def_*0.075)*(p.side===M.userSide?1:m.steal);
+  var ch=(0.20+p.def_*0.075)*(you?1.35:m.steal);
   if(b.shooter.onFire) ch*=0.35;
   if(Math.random()<ch){
     SFX.block(); M.camShake=Math.max(M.camShake,8);
@@ -964,11 +975,11 @@ function aiThink(p,dt){
     if(holder===p){
       var d=dist2(p.x,p.y,hx,RIM_Y), nd=nearestOppDist(p), mt=mate(p);
       var mtOpen=nearestOppDist(mt);
-      var urgent=M.shotClock<4.5;
+      var urgent=M.shotClock<8;
       if(p.aiT<=0){
         p.aiT=0.1+Math.random()*0.18/Math.max(0.4,m.react);
         // dunk - slashers go more often, bigs need a lane
-        var dunkGate = (p.dnk>=4)?34:46;
+        var dunkGate = (p.dnk>=5)?24:((p.dnk>=4)?34:48);
         if(d<150&&(nd>dunkGate||p.onFire||urgent)){ startDunk(p); return; }
         // jumper - only real shooters take them from distance
         var shooter = (p.thr>=4) || (p.thr>=3&&d<THREE_R) || d<270;
@@ -999,14 +1010,14 @@ function aiThink(p,dt){
     var gx=hoopX(holder.side);
     var dirToHoop = gx>guard.x?1:-1;
     var onBall=(guard===holder);
-    var lead=onBall?0.16:0.06;
-    var gap=onBall?48:76;
+    var lead=onBall?m.lead:(m.lead*0.5);
+    var gap=onBall?m.cushion:(m.cushion+34);
     var tx=guard.x+dirToHoop*gap+guard.vx*lead, ty=guard.y+guard.vy*lead;
     tx=clamp(tx,30,COURT_LEN-30);
-    goTo(tx,ty, dist2(p.x,p.y,tx,ty)>82);
+    goTo(tx,ty, dist2(p.x,p.y,tx,ty)>(gap+48));
     if(p.aiT<=0){
       p.aiT=0.18+Math.random()*0.3/Math.max(0.4,m.react);
-      if(guard===holder && dist2(p.x,p.y,holder.x,holder.y)<46 && Math.random()<0.13*m.steal) trySteal(p);
+      if(guard===holder && dist2(p.x,p.y,holder.x,holder.y)<44 && Math.random()<0.13*m.steal) trySteal(p);
     }
     return;
   }
